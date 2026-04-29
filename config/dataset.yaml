@@ -1,0 +1,127 @@
+# ============================================================
+# DATASET CONFIG
+# ============================================================
+# Cấu hình data pipeline: loading, sampling, augmentation.
+# KHÔNG chứa model logic.
+# ============================================================
+
+# ------------------------------------------------------------
+# DATA PATHS
+# ------------------------------------------------------------
+paths:
+  raw_videos: "data/raw_videos"
+  extracted_frames: "data/extracted_frames"
+  train: "data/train"
+  val: "data/val"
+  test: "data/test"
+
+# ------------------------------------------------------------
+# VIDEO METADATA
+# ------------------------------------------------------------
+video:
+  num_clips: 9                     # clip_1 đến clip_9
+  clip_prefix: "clip_"
+  frame_format: "png"              # định dạng frame lưu
+  fps_extract: 0                   # 0 = giữ nguyên fps gốc
+  lr_resolution: [360, 640]        # [H, W] input thấp (giả định)
+  hr_resolution: [1440, 2560]      # [H, W] target HR (4K: 2160x3840)
+  # Nếu muốn 4K thực:
+  # lr_resolution: [1080, 1920]
+  # hr_resolution: [2160, 3840]
+
+# ------------------------------------------------------------
+# TRAIN / VAL / TEST SPLIT
+# ------------------------------------------------------------
+split:
+  strategy: "clip_based"           # chia theo clip, không theo frame
+  train_clips: [1, 2, 3, 4, 5, 6, 7]   # 7 clip train
+  val_clips: [8]                         # 1 clip val
+  test_clips: [9]                        # 1 clip test
+  # Lý do: tránh temporal leakage giữa frame của cùng clip
+
+# ------------------------------------------------------------
+# TEMPORAL SAMPLING
+# ------------------------------------------------------------
+temporal_sampling:
+  window_size: 5                   # phải match model.yaml temporal.window_size
+  stride: 1                        # bước nhảy giữa các sample
+  padding_mode: "replicate"        # xử lý đầu/cuối video: replicate | reflect
+
+# ------------------------------------------------------------
+# PATCH / CROP
+# ------------------------------------------------------------
+patch:
+  lr_patch_size: 64                # LR patch size khi train (HR = lr * scale)
+  random_crop: true
+  center_crop_val: true            # val dùng center crop để stable
+
+# ------------------------------------------------------------
+# DATA AUGMENTATION
+# ------------------------------------------------------------
+# Rất quan trọng với dataset nhỏ (9 video)
+augmentation:
+  enabled: true
+
+  # Geometric
+  horizontal_flip:
+    enabled: true
+    prob: 0.5
+
+  vertical_flip:
+    enabled: false                  # thường không flip dọc video thực
+
+  rotation:
+    enabled: true
+    degrees: [-10, 10]
+    prob: 0.3
+
+  # Degradation simulation (tạo LR từ HR)
+  blur:
+    enabled: true
+    types: ["gaussian", "motion"]
+    gaussian_kernel_range: [3, 11]
+    gaussian_sigma_range: [0.2, 3.0]
+    motion_kernel_size: [3, 9]
+    prob: 0.7
+
+  noise:
+    enabled: true
+    types: ["gaussian", "poisson"]
+    gaussian_sigma_range: [1, 25]
+    prob: 0.5
+
+  compression_artifacts:
+    enabled: true
+    quality_range: [30, 95]        # JPEG quality
+    prob: 0.5
+
+  motion_blur:
+    enabled: true
+    kernel_size: [3, 15]
+    angle_range: [0, 360]
+    prob: 0.4
+
+  # Temporal-aware: áp dụng consistent augment cho cả window
+  temporal_consistent: true        # QUAN TRỌNG: cùng seed cho cả 5 frame
+
+# ------------------------------------------------------------
+# DATALOADER
+# ------------------------------------------------------------
+dataloader:
+  train:
+    batch_size: 4
+    num_workers: 4
+    shuffle: true
+    pin_memory: true
+    drop_last: true
+
+  val:
+    batch_size: 1
+    num_workers: 2
+    shuffle: false
+    pin_memory: true
+
+  test:
+    batch_size: 1
+    num_workers: 2
+    shuffle: false

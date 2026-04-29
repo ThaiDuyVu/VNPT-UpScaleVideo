@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+
+# virtual env (CỰC QUAN TRỌNG)
+venv/
+myenv2/
+
+# dataset (RẤT NẶNG)
+data/
+datasets/
+frames/
+videos/
+
+# outputs / checkpoint
+outputs/
+checkpoints/
+*.pth
+*.ckpt
+
+# system
+.DS_Store

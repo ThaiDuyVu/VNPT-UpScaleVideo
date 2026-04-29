@@ -1,0 +1,84 @@
+# ============================================================
+# MODEL ARCHITECTURE CONFIG
+# ============================================================
+# Mọi thay đổi kiến trúc phải qua file này.
+# KHÔNG hardcode bất kỳ giá trị nào trong model code.
+# ============================================================
+
+model:
+  name: "VideoSR_v1"
+  scale_factor: 4                  # upscale x4 (HD→4K) hoặc x8 (HD→8K)
+  # scale_factor: 8                # uncomment để switch sang 8K
+
+# ------------------------------------------------------------
+# TEMPORAL WINDOW
+# ------------------------------------------------------------
+temporal:
+  window_size: 5                   # số frame input: [t-2, t-1, t, t+1, t+2]
+  center_frame_idx: 2              # index của frame target trong window
+
+# ------------------------------------------------------------
+# ENCODER
+# ------------------------------------------------------------
+encoder:
+  type: "RRDBEncoder"
+  in_channels: 3                   # RGB
+  num_features: 64                 # số feature channel
+  num_rrdb_blocks: 5               # số RRDB block cho encoder (nhẹ hơn reconstruction)
+  growth_channels: 32
+
+# ------------------------------------------------------------
+# ALIGNMENT — Deformable Convolution (DCN)
+# ------------------------------------------------------------
+alignment:
+  type: "DCNAlignment"
+  in_channels: 64                  # phải match encoder.num_features
+  num_features: 64
+  deform_groups: 8                 # số deformable group
+  max_residue_magnitude: 10        # clamp offset magnitude
+  use_flow_confidence: true        # weight frame theo flow confidence
+  # flow_confidence_threshold: 0.5
+
+# ------------------------------------------------------------
+# FUSION — Temporal Attention Fusion
+# ------------------------------------------------------------
+fusion:
+  type: "TemporalAttentionFusion"
+  in_channels: 64                  # phải match alignment output
+  num_features: 64
+  num_frames: 5                    # phải match temporal.window_size
+  reduction_ratio: 4               # channel attention reduction
+
+# ------------------------------------------------------------
+# RECONSTRUCTION — RRDB-based HR Reconstruction
+# ------------------------------------------------------------
+reconstruction:
+  type: "RRDBReconstruction"
+  in_channels: 64                  # phải match fusion output
+  num_features: 64
+  num_rrdb_blocks: 10              # deeper hơn encoder
+  growth_channels: 32
+  upsample_mode: "pixelshuffle"    # pixelshuffle | interpolate
+  scale_factor: 4                  # phải match model.scale_factor
+
+# ------------------------------------------------------------
+# REFINEMENT — Lightweight Naturalness CNN
+# ------------------------------------------------------------
+refinement:
+  type: "NaturalnessRefinement"
+  enabled: true                    # set false để ablate
+  in_channels: 3                   # sau upsampling → RGB
+  num_features: 32
+  num_layers: 4                    # lightweight: 4-6 layer
+  use_residual: true               # residual learning
+
+# ------------------------------------------------------------
+# PRETRAINED WEIGHTS
+# ------------------------------------------------------------
+pretrained:
+  enabled: true
+  # Chọn một trong các option sau:
+  backbone: "basicvsr_pp"          # basicvsr_pp | edvr | real_esrgan
+  # basicvsr_pp path:
+  weights_path: "pretrained/basicvsr_pp_reds4.pth"
+  strict_load: false               # false vì architecture có thể khác 1 phần

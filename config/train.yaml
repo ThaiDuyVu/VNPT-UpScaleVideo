@@ -1,0 +1,119 @@
+# ============================================================
+# TRAINING CONFIG
+# ============================================================
+# Toàn bộ hyperparameter training.
+# KHÔNG hardcode bất kỳ giá trị nào trong training code.
+# ============================================================
+
+# ------------------------------------------------------------
+# EXPERIMENT TRACKING
+# ------------------------------------------------------------
+experiment:
+  name: "videosr_v1_temporal"
+  version: "v1"
+  seed: 42
+  output_dir: "outputs"
+
+# ------------------------------------------------------------
+# TRAINING SCHEDULE
+# ------------------------------------------------------------
+training:
+  total_epochs: 100
+  warmup_epochs: 5               # warmup lr trước khi cosine decay
+
+  # Validation
+  val_every_n_epochs: 5          # validate mỗi 5 epoch
+  save_every_n_epochs: 10        # save checkpoint mỗi 10 epoch
+
+  # Early stopping
+  early_stopping:
+    enabled: true
+    patience: 20                 # stop nếu val loss không cải thiện 20 epoch
+    monitor: "val_temporal_error"  # metric theo dõi
+    mode: "min"
+
+  # Mixed precision (tiết kiệm VRAM)
+  use_amp: true                  # Automatic Mixed Precision (fp16)
+  grad_clip:
+    enabled: true
+    max_norm: 1.0                # gradient clipping
+
+  # Accumulation (simulate larger batch khi VRAM ít)
+  gradient_accumulation_steps: 2
+
+# ------------------------------------------------------------
+# OPTIMIZER
+# ------------------------------------------------------------
+optimizer:
+  type: "Adam"                   # Adam | AdamW
+  lr: 2.0e-4
+  betas: [0.9, 0.99]
+  eps: 1.0e-8
+  weight_decay: 0.0
+
+  # Pretrained backbone: lr nhỏ hơn để không destroy pretrained weights
+  backbone_lr_scale: 0.1         # backbone lr = lr × 0.1
+
+# ------------------------------------------------------------
+# LEARNING RATE SCHEDULER
+# ------------------------------------------------------------
+scheduler:
+  type: "CosineAnnealingLR"      # CosineAnnealingLR | StepLR | ReduceLROnPlateau
+  T_max: 100                     # phải match total_epochs
+  eta_min: 1.0e-7
+
+  # Warmup config
+  warmup:
+    type: "linear"
+    start_factor: 0.1
+
+# ------------------------------------------------------------
+# FINE-TUNING STRATEGY
+# ------------------------------------------------------------
+# Quan trọng: dataset nhỏ → fine-tune, không train from scratch
+finetune:
+  enabled: true
+  strategy: "progressive"        # progressive | full | head_only
+  # progressive: unfreeze dần từ head → backbone
+  stages:
+    - name: "head_only"
+      epochs: 10
+      freeze_backbone: true
+    - name: "partial"
+      epochs: 30
+      freeze_backbone: false
+      backbone_lr_scale: 0.01    # rất nhỏ
+    - name: "full"
+      epochs: 60
+      freeze_backbone: false
+      backbone_lr_scale: 0.1
+
+# ------------------------------------------------------------
+# LOGGING
+# ------------------------------------------------------------
+logging:
+  use_tensorboard: true
+  log_dir: "outputs/logs"
+  log_every_n_steps: 50          # log mỗi 50 step
+  # Metrics cần log mỗi epoch
+  track_metrics:
+    - "train_loss"
+    - "train_pixel_loss"
+    - "train_perceptual_loss"
+    - "train_temporal_loss"
+    - "val_loss"
+    - "val_psnr"
+    - "val_ssim"
+    - "val_temporal_error"
+    - "val_lpips"
+
+# ------------------------------------------------------------
+# CHECKPOINT
+# ------------------------------------------------------------
+checkpoint:
+  save_dir: "outputs/checkpoints"
+  save_best: true
+  best_monitor: "val_temporal_error"
+  best_mode: "min"
+  keep_last_n: 3                 # giữ 3 checkpoint gần nhất
+  resume_from: null              # path để resume, null = train mới

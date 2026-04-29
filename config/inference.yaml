@@ -1,0 +1,82 @@
+# ============================================================
+# INFERENCE CONFIG
+# ============================================================
+# Pipeline inference độc lập với training.
+# KHÔNG import training logic.
+# ============================================================
+
+# ------------------------------------------------------------
+# MODEL CHECKPOINT
+# ------------------------------------------------------------
+model:
+  checkpoint_path: "outputs/checkpoints/best_model.pth"
+  device: "cuda"                 # cuda | cpu
+  half_precision: true           # fp16 inference để tiết kiệm VRAM
+
+# ------------------------------------------------------------
+# INPUT / OUTPUT
+# ------------------------------------------------------------
+io:
+  input_video_dir: "data/raw_videos"     # thư mục chứa video cần infer
+  output_video_dir: "outputs/videos"     # thư mục lưu video SR
+  temp_frames_dir: "outputs/temp_frames" # frame tạm, xóa sau khi merge
+  output_format: "mp4"
+  output_codec: "libx264"
+  output_crf: 18                         # chất lượng video output (0=lossless, 51=worst)
+  output_fps: 0                          # 0 = giữ nguyên fps gốc
+
+# ------------------------------------------------------------
+# TILED INFERENCE — BẮT BUỘC cho 4K/8K
+# ------------------------------------------------------------
+tiling:
+  enabled: true
+
+  # Tile size (LR space, trước upscale)
+  tile_size: 256                 # [H, W] của mỗi tile ở LR space
+  # Overlap để tránh seam artifact — BẮT BUỘC
+  overlap: 32                    # pixel overlap mỗi cạnh
+
+  # Blending method khi merge tile
+  blend_mode: "gaussian"         # gaussian | linear | none
+  gaussian_sigma: 0.5            # relative to tile size
+
+  # Xử lý tile biên (khi frame không chia hết)
+  pad_mode: "reflect"            # reflect | replicate | constant
+
+# ------------------------------------------------------------
+# TEMPORAL SAMPLING (inference)
+# ------------------------------------------------------------
+temporal:
+  window_size: 5                 # phải match model config
+  padding_mode: "replicate"      # padding đầu/cuối video
+
+# ------------------------------------------------------------
+# TEST-TIME AUGMENTATION (TTA)
+# ------------------------------------------------------------
+tta:
+  enabled: false                 # bật để tăng quality, chậm hơn ~2x
+  augmentations:
+    - "horizontal_flip"
+  # Cách merge: average prediction
+  merge_mode: "mean"
+
+# ------------------------------------------------------------
+# BATCH INFERENCE
+# ------------------------------------------------------------
+batch:
+  # Số tile xử lý song song (phụ thuộc VRAM)
+  tiles_per_batch: 4             # giảm nếu OOM
+  # Số frame load vào RAM cùng lúc
+  frame_buffer_size: 30
+
+# ------------------------------------------------------------
+# FFMPEG POST-PROCESSING
+# ------------------------------------------------------------
+ffmpeg:
+  # Merge frames thành video
+  merge_command: "ffmpeg -framerate {fps} -i {frame_dir}/%06d.png -c:v libx264 -crf {crf} -pix_fmt yuv420p {output_path}"
+  # Copy audio từ input video gốc
+  copy_audio: true
+  audio_codec: "aac"
+  # Preset (speed vs compression)
+  preset: "slow"                 # ultrafast | fast | medium | slow | veryslow

@@ -1,0 +1,76 @@
+# ============================================================
+# LOSS FUNCTION CONFIG
+# ============================================================
+# Trọng số loss được thiết kế dựa trên scoring function:
+#   S_final = 0.5·NIQE + 0.3·BRISQUE + 5.0·E_temp + 2.0·LPIPS
+#
+# → E_temp weight cao nhất (5.0) → Temporal Loss ưu tiên trong training
+# → LPIPS weight 2.0 → Perceptual loss cần đủ mạnh
+# → NIQE/BRISQUE → tránh GAN artifacts
+# ============================================================
+
+total_loss:
+  # Weights được calibrate theo scoring function
+  pixel_weight: 0.5          # L1 loss — độ nét cơ bản
+  perceptual_weight: 0.2     # LPIPS-aware — perceptual realism
+  temporal_weight: 0.3       # Temporal consistency — quan trọng nhất (E_temp × 5.0)
+
+# ------------------------------------------------------------
+# PIXEL LOSS (L1)
+# ------------------------------------------------------------
+pixel_loss:
+  type: "L1"                 # L1 | L2 | CharbonnierLoss
+  # Charbonnier thường tốt hơn L1 thuần cho SR
+  # type: "Charbonnier"
+  charbonnier_eps: 1.0e-9
+  reduction: "mean"
+
+# ------------------------------------------------------------
+# PERCEPTUAL LOSS
+# ------------------------------------------------------------
+perceptual_loss:
+  type: "LPIPS"
+  # Network backbone cho perceptual feature extraction
+  network: "vgg"             # vgg | alex | squeeze
+  layers:
+    - "relu1_2"
+    - "relu2_2"
+    - "relu3_4"
+    - "relu4_4"
+  layer_weights:
+    relu1_2: 0.1
+    relu2_2: 0.1
+    relu3_4: 1.0
+    relu4_4: 1.0
+  normalize_input: true      # normalize về [-1, 1]
+  use_lpips_net: true        # dùng pretrained LPIPS network
+
+# ------------------------------------------------------------
+# TEMPORAL CONSISTENCY LOSS
+# ------------------------------------------------------------
+# Công thức: E_temp = mean(||O_t - Warp(O_{t+1}, F_{t→t+1})||²)
+# Warp output frame t+1 về t bằng optical flow, so sánh với O_t
+# Directly optimize metric được đánh giá
+temporal_loss:
+  type: "WarpedTemporalLoss"
+  # Flow method để tính warp
+  flow_method: "spynet"      # spynet | farneback (farneback không cần GPU)
+  # Charbonnier smoothing cho temporal loss
+  use_charbonnier: true
+  charbonnier_eps: 1.0e-6
+  reduction: "mean"
+  # Gradient mask: bỏ qua vùng occlusion khi tính loss
+  use_occlusion_mask: true
+  occlusion_threshold: 0.5
+
+# ------------------------------------------------------------
+# ABLATION TRACKING
+# ------------------------------------------------------------
+# Ghi lại version để dễ ablation study
+ablation:
+  version: "v1"
+  description: "baseline with temporal loss"
+  # v1: baseline (pixel only)
+  # v2: + temporal loss
+  # v3: + perceptual loss
+  # v4: + adaptive fusion weight

@@ -1,0 +1,11 @@
+torch
+torchvision
+opencv-python
+numpy
+pillow
+pyyaml
+tqdm
+lpips
+scikit-image
+imageio
+ffmpeg-python
